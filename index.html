@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>虚無シミュレーター</title>
+<meta property="og:title" content="虚無シミュレーター">
+<meta property="og:description" content="パチンコ・パチスロの虚無を、知らない人でも体験できます。やることは「お金を入れて、待つ」だけ。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://kyomu-simulator.vercel.app/">
+<meta property="og:image" content="https://kyomu-simulator.vercel.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  body { margin: 0; background: #14141c; color: #e8e8f0; font-family: system-ui, sans-serif; line-height: 1.7; }
+  main { max-width: 560px; margin: 0 auto; padding: 20px 16px calc(48px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1rem; margin: 28px 0 8px; color: #9a9ab0; }
+  .lead { color: #9a9ab0; margin: 0 0 12px; font-size: .95rem; }
+  fieldset { border: 0; padding: 0; margin: 0 0 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  fieldset label { text-align: center; padding: 10px 4px; border: 1px solid #33334a; border-radius: 8px; font-size: .95rem; cursor: pointer; }
+  fieldset input { position: absolute; opacity: 0; }
+  fieldset label:has(:checked) { background: #ffd23d; color: #14141c; font-weight: bold; border-color: #ffd23d; }
+  fieldset label:has(:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
+  #stage { background: #1f1f2c; border: 2px solid #33334a; border-radius: 12px; padding: 12px 16px 20px; text-align: center; min-height: 230px; }
+  #quick { margin: 0 0 8px; font-size: .85rem; color: #9a9ab0; font-variant-numeric: tabular-nums; }
+  #stage.reach { border-color: #ff3d7f; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { background: #4a1230; } }
+  @media (prefers-reduced-motion: reduce) { #stage.reach { animation: none; background: #4a1230; } }
+  #icon, #reels { font-size: 3.5rem; }
+  #reels span { display: inline-block; width: 1.4em; }
+  #msg { font-size: 1.1rem; margin: 8px 0 12px; min-height: 5.1em; }
+  button { font: inherit; min-height: 52px; touch-action: manipulation; padding: 10px 18px; border-radius: 8px; border: 0; cursor: pointer; background: #ffd23d; color: #14141c; font-weight: bold; }
+  button:disabled { opacity: .35; cursor: default; }
+  #mash { background: #ff3d7f; color: #fff; width: 100%; }
+  #slotButtons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #lever { grid-column: 1 / -1; }
+  #pay { flex: 1 0 100%; }
+  #share { width: 100%; margin-top: 16px; background: none; color: #ffd23d; border: 1px solid #ffd23d; }
+  small { display: block; color: #9a9ab0; margin-top: 6px; }
+  [hidden] { display: none !important; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; margin: 16px 0; }
+  .controls label { padding: 8px 0; }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin: 0; }
+  dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  #net.minus { color: #ff6b6b; }
+  ul { margin: 0; padding-left: 1.2em; }
+</style>
+<main>
+  <h1>虚無シミュレーター</h1>
+  <p class="lead" id="lead"></p>
+
+  <fieldset>
+    <label><input type="radio" name="mode" value="pachinko" checked> パチンコ(待つだけ)</label>
+    <label><input type="radio" name="mode" value="slot"> パチスロ(押すだけ)</label>
+  </fieldset>
+
+  <section id="stage" aria-live="polite">
+    <p id="quick" aria-live="off"></p>
+    <div id="icon">🪙</div>
+    <div id="reels" hidden><span></span><span></span><span></span></div>
+    <p id="msg"></p>
+    <button id="mash" hidden>ボタンを連打!!</button>
+    <small id="mashNote" hidden>※連打しても結果は変わりません(本物もそうです)</small>
+    <div id="slotButtons" hidden>
+      <button id="lever">レバー</button>
+      <button class="stop">停止</button>
+      <button class="stop">停止</button>
+      <button class="stop">停止</button>
+    </div>
+  </section>
+
+  <div class="controls">
+    <button id="pay">1000円を入れる</button>
+    <label id="fastLabel"><input type="checkbox" id="fast"> 早送り(音なし)</label>
+    <label><input type="checkbox" id="sound" checked> 音</label>
+  </div>
+
+  <h2>ここまでの成果</h2>
+  <dl>
+    <dt>入れたお金</dt><dd id="spent"></dd>
+    <dt>戻ってきたお金</dt><dd id="back"></dd>
+    <dt>収支</dt><dd id="net"></dd>
+    <dt>抽選された回数(残り)</dt><dd id="spins"></dd>
+    <dt>実際の店での経過時間</dt><dd id="time"></dd>
+    <dt>意味のある操作</dt><dd id="ops"></dd>
+    <dt>無意味なボタン操作</dt><dd id="mashes"></dd>
+  </dl>
+
+  <h2>そのお金と時間があれば</h2>
+  <ul id="instead"><li>まだ何も失っていません。今やめれば勝ちです。</li></ul>
+
+  <button id="share">結果をシェアする</button>
+
+  <small>確率は代表的な機種に合わせています(パチンコ 1/319、パチスロ 1/150)。どちらも1000円で約17回抽選。当たりの金額は、連チャンや小役を込みにした平均の換算です(パチンコ15,000円、パチスロ7,500円)。それでも長く続けるほど負けます。</small>
+</main>
+<script>
+const SPINS_PER_1000 = 17;
+// sec: 実店舗での1回あたりの時間(パチンコ約200回転/時、パチスロ約700ゲーム/時)
+const MODES = {
+  pachinko: { pWin: 1 / 319, pReach: 1 / 12, payout: 15000, sec: 18,
+    lead: 'パチンコを知らなくても大丈夫。あなたがやることは「お金を入れて、待つ」だけです。本当にそれだけです。' },
+  slot: { pWin: 1 / 150, pReach: 1 / 8, payout: 7500, sec: 5,
+    lead: 'パチスロは自分でボタンを押して止めます。ただし結果はレバーを押した瞬間に決まっています。あなたの仕事は、決まった結果を自分の手で表示することです。' },
+};
+const draw = (r, { pWin, pReach }) => r < pWin ? 'win' : r < pWin + pReach ? 'reach' : 'lose';
+console.assert(['win', 'reach', 'lose'].join() === [0, 0.05, 0.5].map(r => draw(r, MODES.pachinko)).join(), 'draw() の境界がおかしい');
+
+// [アイコン, 通常, はずれ, 激アツ演出, 演出後のはずれ, 当たり]
+const scenes = [
+  ['🥤', '自販機に60円入れた。', '何も出てこなかった。', '「ガコン!」と音がした…!取り出し口に手を入れる…!', '何も入っていなかった。', 'ジュースが大量に出てきた。'],
+  ['🛗', 'エレベーターのボタンを押した。', '来なかった。', 'エレベーターがこの階に近づいている…!3階…2階…!', '通過していった。', 'エレベーターが止まった。'],
+  ['🍜', 'カップ麺にお湯を入れて待った。', 'フタを開けたら空だった。', 'フタの隙間から湯気が…!いい匂いがする気がする…!', '隣の席の人のラーメンだった。', '麺が入っていた。'],
+  ['🚦', '押しボタン式信号のボタンを押した。', '赤のままだった。', '車側の信号が黄色に変わった…!これは青になる…!', '赤のままだった。', '青になった。'],
+  ['📦', '荷物が届くのを待った。', '届かなかった。', 'インターホンが鳴った…!トラックの音もする…!', '隣の家だった。', '荷物が届いた。'],
+  ['📱', '返信を待った。', '来なかった。', '通知が鳴った…!画面が光っている…!', 'クーポンのお知らせだった。', '返信が来た。'],
+  ['🎣', '釣り糸を垂らした。', '何もかからなかった。', 'ウキが沈んだ…!竿がしなる…!大物だ…!', '長靴だった。', '魚が釣れた。'],
+];
+// パチスロ:自分で操作している気がするだけ、の例え
+const slotScenes = [
+  '結果の決まったじゃんけんに、掛け声だけ参加した。',
+  'エレベーターの「閉」ボタンを3回押した。ドアの閉まる速さは変わらなかった。',
+  '助手席でおもちゃのハンドルを回した。車は運転手の行きたい方へ進んだ。',
+  '録画のスポーツ中継を全力で応援した。試合は昨日終わっていた。',
+  '電源の入っていないコントローラーで、弟のゲームに参加した。',
+  '採点済みの答案に、あとから念を送った。',
+  'あみだくじの線を指でなぞった。線は最初から引いてあった。',
+];
+const SYMBOLS = ['🍒', '🔔', '🍉', '🍇'];
+
+const $ = id => document.getElementById(id);
+const pick = a => a[Math.random() * a.length | 0];
+const yen = n => n.toLocaleString('ja-JP') + '円';
+const reels = [...$('reels').children], stops = [...document.querySelectorAll('.stop')];
+let mode = 'pachinko', spent = 0, back = 0, spins = 0, secs = 0, left = 0, pays = 0, mashes = 0;
+let gen = 0, runGen = -1; // モードを切り替えたら進行中のパチンコ演出を捨てる
+let game = null; // パチスロの進行中ゲーム { syms, result, stopped }
+
+// 効果音は Web Audio で合成(音声ファイルなし)
+let ac;
+function tone(freq, at = 0, dur = 0.1, type = 'square', vol = 0.05) {
+  if (!$('sound').checked || (mode === 'pachinko' && $('fast').checked)) return;
+  ac ??= new AudioContext();
+  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+const hush = () => { ac?.close(); ac = null; }; // 予約済みの音(激アツのサイレン)ごと止める
+const sfx = {
+  coin: () => { tone(988, 0, .08); tone(1319, .08, .25); },
+  tick: () => tone(440, 0, .05),
+  lose: () => tone(110, 0, .3, 'sine', .12),
+  reach: n => { for (let i = 0; i < n; i++) tone(i % 2 ? 880 : 660, i * .5, .45, 'sawtooth'); }, // 0.5秒×n回
+  win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * .12, .3)),
+  lever: () => tone(150, 0, .15, 'sawtooth'),
+  stop: () => tone(300, 0, .06),
+  mash: () => tone(1200, 0, .03),
+};
+
+const sleep = ms => new Promise(r => setTimeout(r, $('fast').checked ? ms / 20 : ms));
+const show = (icon, msg) => { $('icon').textContent = icon; $('msg').textContent = msg; };
+const setReach = on => { $('stage').classList.toggle('reach', on); $('mash').hidden = $('mashNote').hidden = !on || mode !== 'pachinko'; };
+
+function render() {
+  const net = back - spent, min = Math.round(secs / 60);
+  $('spent').textContent = yen(spent);
+  $('back').textContent = yen(back);
+  $('net').textContent = (net > 0 ? '+' : '') + yen(net);
+  $('net').className = net < 0 ? 'minus' : '';
+  $('spins').textContent = `${spins}回(残り${left}回)`;
+  $('time').textContent = min < 60 ? `${min}分` : `${Math.floor(min / 60)}時間${min % 60}分`;
+  $('ops').textContent = `「お金を入れる」${pays}回`;
+  $('mashes').textContent = `${mashes}回`;
+  $('quick').textContent = `収支 ${$('net').textContent} ・ 残り ${left}回`;
+  $('lever').disabled = !!game || left === 0;
+  stops.forEach((b, i) => b.disabled = !game || reels[i].textContent !== '🌀');
+  if (!spent) return;
+  const loss = -net, wage = Math.round(secs / 3600 * 1100);
+  $('instead').innerHTML = (loss > 0
+    ? `<li>牛丼が <b>${Math.floor(loss / 500)}杯</b> 食べられました。</li>
+       <li>映画が <b>${Math.floor(loss / 2000)}本</b> 観られました。</li>`
+    : `<li>今はたまたま勝っています。ここでやめられる人はほとんどいません。</li>`)
+    + `<li>同じ時間、時給1,100円で働いていたら <b>+${yen(wage)}</b> でした${loss > 0 ? `(差は ${yen(wage + loss)})` : ''}。</li>
+       <li>この間、あなたは何も上達していません。</li>`;
+}
+
+const idleMsg = () => left === 0
+  ? (spent ? 'お金がなくなりました。「次は当たる気がする」のは気のせいです。確率は毎回同じです。もう1000円入れますか?' : 'まず1000円を入れてください。')
+  : 'レバーを押してください。';
+
+// ---- パチンコ:待つだけ ----
+async function run() {
+  if (runGen === gen) return;
+  const g = runGen = gen, m = MODES.pachinko;
+  const nap = async ms => { await sleep(ms); return g === gen; };
+  while (left > 0) {
+    left--; spins++; secs += m.sec;
+    const [icon, tryMsg, lose, build, reachLose, win] = pick(scenes);
+    const result = draw(Math.random(), m);
+    show(icon, tryMsg); render(); sfx.tick();
+    if (!await nap(900)) return;
+    if (result !== 'lose') {
+      setReach(true);
+      show(icon, '【激アツ!!】' + build); sfx.reach(10);
+      if (!await nap(5000)) return;
+      setReach(false);
+    }
+    if (result === 'win') {
+      back += m.payout;
+      show('🎉', `${win}(+${yen(m.payout)})`); sfx.win();
+      render();
+      if (!await nap(3000)) return;
+    } else {
+      show(icon, result === 'reach' ? reachLose : lose); sfx.lose();
+      if (!await nap(700)) return;
+    }
+  }
+  runGen = -1;
+  show('🪙', idleMsg());
+}
+
+// ---- パチスロ:押すだけ ----
+$('lever').onclick = () => {
+  const m = MODES.slot, result = draw(Math.random(), m);
+  left--; spins++; secs += m.sec; mashes++; sfx.lever();
+  const a = pick(SYMBOLS);
+  // 止めた順に見せる絵柄。押すタイミングや順番は結果に影響しない
+  const syms = result === 'win' ? ['7️⃣', '7️⃣', '7️⃣']
+    : result === 'reach' ? ['7️⃣', '7️⃣', a]
+    : [a, pick(SYMBOLS.filter(s => s !== a)), pick(SYMBOLS)];
+  game = { syms, result, stopped: 0 };
+  reels.forEach(r => r.textContent = '🌀');
+  $('msg').textContent = 'リールが回っています。好きなタイミングで止めてください。(結果はもう決まっています)';
+  render();
+};
+stops.forEach((b, i) => b.onclick = () => {
+  const m = MODES.slot;
+  reels[i].textContent = game.syms[game.stopped++];
+  mashes++; sfx.stop();
+  if (game.stopped === 2 && game.result !== 'lose') {
+    $('stage').classList.add('reach'); sfx.reach(20);
+    $('msg').textContent = '【激アツ!!】7が2つ揃った…!最後の1つを狙え…!';
+  } else if (game.stopped === 3) {
+    $('stage').classList.remove('reach');
+    if (game.result !== 'lose') hush();
+    if (game.result === 'win') {
+      back += m.payout; sfx.win();
+      $('msg').textContent = `🎉 7が揃った。あなたの腕ではありません。レバーを押した時点で決まっていました。(+${yen(m.payout)})`;
+    } else {
+      $('msg').textContent = (game.result === 'reach' ? '滑って止まった。惜しくありません。最初からはずれでした。' : 'はずれ。')
+        + 'たとえるなら:' + pick(slotScenes) + (left === 0 ? ' ― ' + idleMsg() : '');
+      sfx.lose();
+    }
+    game = null;
+  }
+  render();
+});
+
+function setMode(next) {
+  mode = next; gen++; game = null; hush();
+  const slot = mode === 'slot';
+  setReach(false);
+  $('lead').textContent = MODES[mode].lead;
+  $('icon').hidden = slot;
+  $('reels').hidden = $('slotButtons').hidden = !slot;
+  $('fastLabel').hidden = slot; // パチスロは自分で押すしかない
+  reels.forEach(r => r.textContent = '❔');
+  show('🪙', idleMsg());
+  render();
+  if (!slot) run();
+}
+
+document.querySelectorAll('[name=mode]').forEach(r => r.onchange = () => setMode(r.value));
+$('pay').onclick = () => {
+  spent += 1000; left += SPINS_PER_1000; pays++; sfx.coin();
+  if (mode === 'pachinko') run();
+  else if (!game) $('msg').textContent = idleMsg();
+  render();
+};
+$('mash').onclick = () => { mashes++; sfx.mash(); render(); };
+$('sound').onchange = hush;
+$('share').onclick = () => {
+  const net = back - spent, url = location.origin + location.pathname;
+  const text = spent
+    ? `虚無シミュレーターで${yen(spent)}を入れて、収支は${net > 0 ? '+' : ''}${yen(net)}でした。ボタンを${mashes}回押しましたが、結果には関係ありませんでした。 #虚無シミュレーター`
+    : 'パチンコ・パチスロの虚無を、知らない人でも体験できます。 #虚無シミュレーター';
+  // スマホは端末の共有メニュー、使えない環境では X の投稿画面を開く
+  if (navigator.share) navigator.share({ text, url }).catch(() => {}); // キャンセルは無視
+  else open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank', 'noopener');
+};
+setMode('pachinko');
+</script>
+</html>
